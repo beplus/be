@@ -62,7 +62,7 @@ jobs:
       need_github_packages: ${{ steps.verify.outputs.need_github_packages }}
       need_npm: ${{ steps.verify.outputs.need_npm }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # main publishes only what prod has: HEAD must be on origin/prod
       - id: verify
@@ -90,7 +90,7 @@ jobs:
     steps:
       # The commit the version was cut from, which is its tag once it has one: a later push that
       # bumps nothing still publishes exactly what was released.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.source_sha }}
 
@@ -168,7 +168,7 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       DIST_TAG: ${{ needs.plan.outputs.dist_tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@v7
         with:
@@ -265,7 +265,7 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       DIST_TAG: ${{ needs.plan.outputs.dist_tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@v7
         with:
