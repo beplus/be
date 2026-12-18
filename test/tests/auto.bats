@@ -78,6 +78,60 @@ function setup_shim() {
 }
 
 
+@test "beplus.json pins it at its root once it holds the estate (beplus Ecosystem P0-D4)" {
+  printf '{ "layer": "product", "cli": { "version": "2.11.0" }, "infra": { "packages": [] } }\n' > "${PROJECT}/beplus.json"
+  cd "${PROJECT}/packages/app/src"
+
+  run be auto
+  assert_success
+  assert_output --partial "found : ${PROJECT}/beplus.json"
+  assert_equal "$(beplus --version | cli_version)" "2.11.0"
+}
+
+
+@test "beplus.json comes before beplus.estate.json in the same directory, only when it holds the estate" {
+  write_manifest '"2.12.0"'
+  # Only the charter and what `beplus start` runs: not the estate, so beplus.estate.json decides.
+  printf '{ "layer": "product", "project": { "name": "estate" } }\n' > "${PROJECT}/beplus.json"
+  assert_equal "$(be N_TEST_DISPLAY_LATEST_RESOLVED_VERSION auto 2> /dev/null)" "2.12.0"
+
+  printf '{ "cli": { "version": "2.11.0" } }\n' > "${PROJECT}/beplus.json"
+  assert_equal "$(be N_TEST_DISPLAY_LATEST_RESOLVED_VERSION auto 2> /dev/null)" "2.11.0"
+
+  # Holding the estate without a pin is the answer too: never a fall back to beplus.estate.json.
+  printf '{ "infra": { "packages": [] } }\n' > "${PROJECT}/beplus.json"
+  run be auto
+  assert_failure
+  assert_output --partial "${PROJECT}/beplus.json pins no beplus CLI version"
+}
+
+
+@test "a beplus.json that is not JSON is reported, not skipped" {
+  write_manifest '"2.11.0"'
+  printf '{ "cli": ' > "${PROJECT}/beplus.json"
+  run be auto
+  assert_failure
+  assert_output --partial "${PROJECT}/beplus.json could not be read as JSON by "
+}
+
+
+@test "jq tells an estate's beplus.json from another where there is no node" {
+  command -v jq > /dev/null || skip "jq is not installed"
+  setup_shim jq
+
+  write_manifest '"2.12.0"'
+  printf '{ "project": { "name": "estate" } }\n' > "${PROJECT}/beplus.json"
+  run env PATH="${TMP_SHIM_DIR}" "${TMP_SHIM_DIR}/be" N_TEST_DISPLAY_LATEST_RESOLVED_VERSION auto
+  assert_success
+  assert_line "2.12.0"
+
+  printf '{ "cli": { "version": "2.11.0" } }\n' > "${PROJECT}/beplus.json"
+  run env PATH="${TMP_SHIM_DIR}" "${TMP_SHIM_DIR}/be" N_TEST_DISPLAY_LATEST_RESOLVED_VERSION auto
+  assert_success
+  assert_line "2.11.0"
+}
+
+
 @test "a pin with a leading v, or a pre-release, is still one exact version" {
   write_manifest '"v2.11.0"'
   assert_equal "$(be N_TEST_DISPLAY_LATEST_RESOLVED_VERSION auto 2> /dev/null)" "2.11.0"
@@ -90,7 +144,7 @@ function setup_shim() {
 @test "be auto without a beplus.estate.json fails and installs nothing" {
   run be auto
   assert_failure
-  assert_output --partial "auto found no beplus.estate.json in ${PROJECT} or above it"
+  assert_output --partial "auto found no beplus.json or beplus.estate.json pinning the beplus CLI in ${PROJECT} or above it"
   [ ! -e "${BE_PREFIX}/bin/beplus" ]
   [ ! -e "${BE_PREFIX}/be/versions" ]
 }
@@ -186,5 +240,5 @@ function setup_shim() {
   write_manifest '"2.11.0"'
   run env PATH="${TMP_SHIM_DIR}" "${TMP_SHIM_DIR}/be" auto
   assert_failure
-  assert_output --partial "reading the beplus CLI pin from ${PROJECT}/beplus.estate.json needs node or jq"
+  assert_output --partial "reading the beplus CLI pin needs node or jq"
 }

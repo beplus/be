@@ -74,7 +74,7 @@ function n_grep() {
 # Setup and state
 #
 
-VERSION="v0.12.0"
+VERSION="v0.13.0"
 
 BE_PREFIX="${BE_PREFIX-/usr/local}"
 BE_PREFIX=${BE_PREFIX%/}
@@ -303,7 +303,7 @@ Commands:
 
   be                              Display downloaded beplus CLI versions and install selection
   be latest                       Install the latest beplus CLI release (downloading if necessary)
-  be auto                         Install the beplus CLI version the nearest beplus.estate.json pins
+  be auto                         Install the beplus CLI version the nearest beplus.json (or beplus.estate.json) pins
   be <version>                    Install beplus CLI <version> (downloading if necessary)
   be install <version>            Install beplus CLI <version> (downloading if necessary)
   be run <version> [args ...]     Execute downloaded beplus CLI <version> with [args ...]
@@ -343,7 +343,8 @@ Versions:
     0.17.0, 1, v1.2   Numeric versions
     latest, current   Newest official release
     auto              The exact version pinned as "cli": { "version": "x.y.z" } in the nearest
-                      beplus.estate.json (in the current directory or above it); fails without one
+                      beplus.json that holds "cli" or "infra", else beplus.estate.json (in the
+                      current directory or above it); fails without one
 
 EOF
 }
@@ -1041,14 +1042,50 @@ function tarball_url() {
 }
 
 #
-# Synopsis: display_estate_manifest_path
-# Output the path of the nearest beplus.estate.json: in PWD, or else in the closest directory above
-# it. Fails when there is none.
+# Synopsis: is_estate_beplus_file node|jq file
+# Succeeds when a beplus.json holds the estate: a "cli" or an "infra" key at its root (beplus
+# Ecosystem P0-D4, where beplus.json took in beplus.estate.json), or when it is not one JSON
+# object, so that its error is reported rather than skipped. A beplus.json that only says what the
+# repository is (its charter, its project, what `beplus start` runs) does not.
+#
+
+function is_estate_beplus_file() {
+  if [[ "$1" == "node" ]]; then
+    node -e '
+      let file;
+      try {
+        file = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      } catch {
+        process.exit(0);
+      }
+      const object = file !== null && typeof file === "object" && !Array.isArray(file);
+      const has = (key) => Object.prototype.hasOwnProperty.call(file, key);
+      process.exit(!object || has("cli") || has("infra") ? 0 : 1);
+    ' "$2"
+  else
+    local held
+    held="$(jq -r --slurp 'if length != 1 then "unreadable"
+      elif (.[0] | type) != "object" then "unreadable"
+      elif (.[0] | has("cli") or has("infra")) then "estate"
+      else "other" end' "$2" 2> /dev/null)" || return 0
+    [[ "${held}" != "other" ]]
+  fi
+}
+
+#
+# Synopsis: display_estate_manifest_path node|jq
+# Output the path of the nearest manifest that pins the beplus CLI: in PWD, or else in the closest
+# directory above it. In each directory a beplus.json that holds the estate comes first, then
+# beplus.estate.json. Fails when there is none.
 #
 
 function display_estate_manifest_path() {
   local dir="${PWD}"
   while true; do
+    if [[ -f "${dir%/}/beplus.json" ]] && is_estate_beplus_file "$1" "${dir%/}/beplus.json"; then
+      echo "${dir%/}/beplus.json"
+      return 0
+    fi
     if [[ -f "${dir%/}/beplus.estate.json" ]]; then
       echo "${dir%/}/beplus.estate.json"
       return 0
@@ -1098,7 +1135,7 @@ function display_estate_cli_version() {
 
 #
 # Synopsis: get_auto_version
-# Resolve auto to the beplus CLI version the nearest beplus.estate.json pins as
+# Resolve auto to the beplus CLI version the nearest manifest (beplus.json, or beplus.estate.json) pins as
 # "cli": { "version": "x.y.z" }. The pin must be one exact version (a leading v and a pre-release
 # are allowed, as everywhere in be); a missing, floating or unreadable pin aborts, naming the file,
 # rather than falling back to another version. The nearest manifest decides, even when it pins
@@ -1108,10 +1145,6 @@ function display_estate_cli_version() {
 
 function get_auto_version() {
   g_target_beplus=
-  local manifest
-  manifest="$(display_estate_manifest_path)" \
-    || abort "auto found no beplus.estate.json in ${PWD} or above it, so no beplus CLI version is pinned"
-  verbose_log "found" "${manifest}"
 
   # node is on every deploy path; jq is what be's remote lookups use.
   local reader
@@ -1120,8 +1153,13 @@ function get_auto_version() {
   elif command -v jq &> /dev/null; then
     reader="jq"
   else
-    abort "reading the beplus CLI pin from ${manifest} needs node or jq, and neither is on PATH"
+    abort "reading the beplus CLI pin needs node or jq, and neither is on PATH"
   fi
+
+  local manifest
+  manifest="$(display_estate_manifest_path "${reader}")" \
+    || abort "auto found no beplus.json or beplus.estate.json pinning the beplus CLI in ${PWD} or above it"
+  verbose_log "found" "${manifest}"
 
   local value
   if ! value="$(display_estate_cli_version "${reader}" "${manifest}" 2> /dev/null)"; then
