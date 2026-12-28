@@ -19,6 +19,17 @@ estate (a `cli` or an `infra` key at its root) decides; else `beplus.estate.json
 before. A `beplus.json` that only says what the repository is (its charter, its project, what
 `beplus start` runs) is passed over, and one that is not JSON is reported rather than skipped.
 
+An install fails when the beplus CLI it just installed cannot run. `be` used to lose the exit status
+of `beplus --version`: a CLI that died at once was logged as `installed :` with nothing after it and
+`be` exited 0, so a Docker build cached the broken layer and failed at a later step. That happened
+with CLI 2.54.0 on `node:22.14-slim`, which lacks the `libatomic.so.1` its Node.js needs. Now `be`
+runs the installed CLI first, and when it fails or prints no version, `be` exits 1 with an error that
+holds the CLI's exit status and its own message. When the message names `libatomic.so.1`, the error
+also says which package has it: `libatomic1` on Debian and Ubuntu, `libatomic` on Amazon Linux and
+Fedora. This covers every way to install: `be auto`, `be install <version>`, `be <version>`,
+`be latest` and the menu, whether the version was just downloaded or already cached. `be --download`
+only fills the cache, and still does not run what it downloaded.
+
 ## [v0.12.0] (11/08/2026)
 
 `be` tries a download again when it fails in a way that may pass, as `actions/setup-node` does

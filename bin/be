@@ -121,6 +121,9 @@ g_active_beplus=
 # Set by various lookups to allow mixed logging and return value from function
 g_target_beplus=
 
+# Set by check_installed_beplus
+g_installed_version=
+
 DOWNLOAD=false # set to opt-out of activate (install), and opt-in to download (run, exec)
 ARCH=
 SHOW_VERBOSE_LOG="true"
@@ -581,6 +584,56 @@ clean_copy_folder() {
 }
 
 #
+# Synopsis: display_missing_library_hint message
+# The package that has the shared library <message> says is missing, when be knows it: slim images
+# lack libatomic, which the Node.js inside the beplus CLI needs.
+#
+
+function display_missing_library_hint() {
+  case "$1" in
+    *libatomic.so.1*)
+      echo "libatomic.so.1 is in the package libatomic1 (Debian, Ubuntu) or libatomic (Amazon Linux, Fedora): install it, then run be again" ;;
+  esac
+}
+
+#
+# Synopsis: check_installed_beplus version binary
+# Run the <binary> just installed from <version>, and abort with what it said when it fails or
+# prints no version: a CLI that cannot start must not pass for an installed one, or a Docker build
+# caches the broken layer and fails somewhere later.
+# Globals modified:
+# - g_installed_version
+#
+
+function check_installed_beplus() {
+  local version="$1"
+  local binary="$2"
+  local errors_file
+  errors_file="$(mktemp)" || abort "mktemp failed, so the installed beplus CLI could not be checked"
+  g_installed_version="$("${binary}" --version 2> "${errors_file}")"
+  local status=$?
+  local errors="$(cat "${errors_file}")"
+  rm -f "${errors_file}"
+
+  if [[ "${status}" -eq 0 && "${g_installed_version}" =~ [^[:space:]] ]]; then
+    # It runs; what it said on stderr is still for the user to see.
+    [[ -n "${errors}" ]] && >&2 echo "${errors}"
+    return 0
+  fi
+
+  local reason="exited with status ${status}"
+  [[ "${status}" -eq 0 ]] && reason="printed no version"
+  local message="copied ${version} to ${binary}, but it cannot run: \"${binary} --version\" ${reason}"
+  local said
+  for said in "${errors}" "${g_installed_version}"; do
+    [[ "${said}" =~ [^[:space:]] ]] && message+=$'\n'"  ${said}"
+  done
+  local hint="$(display_missing_library_hint "${errors}${g_installed_version}")"
+  [[ -n "${hint}" ]] && message+=$'\n'"  ${hint}"
+  abort "${message}"
+}
+
+#
 # Activate <version>
 #
 
@@ -604,13 +657,15 @@ activate() {
 
   disable_pax_mprotect "${installed_beplus}"
 
+  check_installed_beplus "${version}" "${installed_beplus}"
+
   local active_beplus="$(command -v beplus)"
   if [[ -e "${active_beplus}" && -e "${installed_beplus}" && "${active_beplus}" != "${installed_beplus}" ]]; then
     # Installed and active are different which might be a PATH problem. List both to give user some clues.
-    log "installed" "$("${installed_beplus}" --version) to ${installed_beplus}"
+    log "installed" "${g_installed_version} to ${installed_beplus}"
     log "active" "$("${active_beplus}" --version) at ${active_beplus}"
   else
-    log "installed" "$("${installed_beplus}" --version)"
+    log "installed" "${g_installed_version}"
 
     # Extra tips for changed location.
     if [[ -e "${active_beplus}" && -e "${original_beplus}" && "${active_beplus}" != "${original_beplus}" ]]; then
