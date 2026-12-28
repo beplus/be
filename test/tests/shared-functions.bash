@@ -39,7 +39,7 @@ function setup_tmp_prefix() {
 
 # Create a local mirror laid out as the beplus CLI release publishes one: for each <version>
 # given, v<version>/ holds this machine's tarball, with a stub beplus that prints the version
-# banner, and SHA256SUMS beside it.
+# banner, or that runs TMP_MIRROR_STUB (shell code) when it is set, and SHA256SUMS beside it.
 # Usage: make_tmp_mirror version...
 # Globals:
 #   TMP_MIRROR_DIR
@@ -54,7 +54,7 @@ function make_tmp_mirror() {
     local release="${TMP_MIRROR_DIR}/v${version}"
     local tarball="beplus-cli-v${version}-$(tarball_platform).tar.gz"
     mkdir -p "${release}" "${TMP_MIRROR_DIR}/stub"
-    printf '#!/bin/sh\necho "beplus CLI v%s"\n' "${version}" > "${TMP_MIRROR_DIR}/stub/beplus"
+    printf '#!/bin/sh\n%s\n' "${TMP_MIRROR_STUB:-echo \"beplus CLI v${version}\"}" > "${TMP_MIRROR_DIR}/stub/beplus"
     chmod +x "${TMP_MIRROR_DIR}/stub/beplus"
     tar -czf "${release}/${tarball}" -C "${TMP_MIRROR_DIR}/stub" beplus
     if command -v sha256sum &> /dev/null; then
