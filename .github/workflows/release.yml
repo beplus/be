@@ -44,6 +44,11 @@ jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    # A called workflow's jobs get no more than this job grants: its PR gate reads pull requests,
+    # and without this GitHub refuses to start the run at all (startup_failure since #12).
+    permissions:
+      contents: read
+      pull-requests: read
 
   plan:
     name: Plan
