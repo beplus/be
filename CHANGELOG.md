@@ -9,7 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-https://github.com/beplus/be/compare/v0.12.0...dev
+https://github.com/beplus/be/compare/v0.13.0...dev
+
+## [v0.13.0] (12/18/2026)
+
+`be auto` reads the pin from `beplus.json` (beplus Ecosystem P0-D4, where `beplus.json` takes in
+`beplus.estate.json`). In each directory, from the current one up, a `beplus.json` that holds the
+estate (a `cli` or an `infra` key at its root) decides; else `beplus.estate.json` there does, as
+before. A `beplus.json` that only says what the repository is (its charter, its project, what
+`beplus start` runs) is passed over, and one that is not JSON is reported rather than skipped.
 
 ## [v0.12.0] (11/08/2026)
 
